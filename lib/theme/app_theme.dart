@@ -24,8 +24,9 @@ class AppTheme {
     );
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.bg,
-      textTheme: GoogleFonts.poppinsTextTheme(base.textTheme)
-          .apply(bodyColor: AppColors.text, displayColor: AppColors.text),
+      textTheme: GoogleFonts.poppinsTextTheme(
+        base.textTheme,
+      ).apply(bodyColor: AppColors.text, displayColor: AppColors.text),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,

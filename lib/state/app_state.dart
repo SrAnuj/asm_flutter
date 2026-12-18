@@ -9,32 +9,125 @@ import '../services/auth_repository.dart';
 
 class AppState extends ChangeNotifier {
   AppState(this.auth);
+
   final AuthRepository auth;
   SharedPreferences? _p;
 
   // ───────── Session ─────────
+
   UserProfile? user;
   bool isGuest = false;
+
   bool get loggedIn => user != null;
+
   String get _uid =>
       isGuest || (user?.email.isEmpty ?? true) ? 'guest' : user!.email;
+
   String _k(String n) => 'u_${_uid}_$n';
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
+
+    Map<String, dynamic>? savedSession;
+
     final raw = _p!.getString('session');
+
     if (raw != null) {
-      final j = jsonDecode(raw) as Map<String, dynamic>;
-      isGuest = j['guest'] == true;
-      user = UserProfile.fromJson(j['user']);
+      try {
+        savedSession = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      } catch (_) {
+        await _p!.remove('session');
+      }
+    }
+
+    // Restore guest session without requiring API token.
+    if (savedSession?['guest'] == true) {
+      final savedUser = savedSession?['user'];
+
+      isGuest = true;
+
+      if (savedUser is Map) {
+        user = UserProfile.fromJson(Map<String, dynamic>.from(savedUser));
+      } else {
+        user = const UserProfile(name: 'Guest User');
+      }
+
       _loadUserData();
+      return;
+    }
+
+    // Restore API customer session.
+    if (auth is ApiAuthRepository) {
+      final apiAuth = auth as ApiAuthRepository;
+
+      final token = await apiAuth.getToken();
+
+      if (token != null && token.trim().isNotEmpty) {
+        final apiUser = await apiAuth.getSavedUser();
+
+        final savedUser = savedSession?['user'];
+
+        final Map<String, dynamic>? userData =
+            apiUser ??
+            (savedUser is Map ? Map<String, dynamic>.from(savedUser) : null);
+
+        if (userData != null) {
+          user = UserProfile(
+            name:
+                (userData['name'] ??
+                        userData['full_name'] ??
+                        userData['username'] ??
+                        'Customer')
+                    .toString(),
+            phone:
+                (userData['phone'] ??
+                        userData['mobile'] ??
+                        userData['phone_number'] ??
+                        '')
+                    .toString(),
+            email: (userData['email'] ?? '').toString(),
+          );
+
+          isGuest = false;
+
+          await _p!.setString(
+            'session',
+            jsonEncode({'guest': false, 'user': user!.toJson()}),
+          );
+
+          _loadUserData();
+          return;
+        }
+      }
+
+      // No stored API token/user: clear stale customer session.
+      await _p!.remove('session');
+
+      user = null;
+      isGuest = false;
+      return;
+    }
+
+    // Compatibility with LocalAuthRepository and test repositories.
+    if (savedSession != null) {
+      final savedUser = savedSession['user'];
+
+      if (savedUser is Map) {
+        user = UserProfile.fromJson(Map<String, dynamic>.from(savedUser));
+
+        isGuest = false;
+        _loadUserData();
+      }
     }
   }
 
   Future<String?> signIn(String id, String password) async {
     final r = await auth.signIn(id, password);
+
     if (!r.ok) return r.error;
+
     await _startSession(r.user!, false);
+
     return null;
   }
 
@@ -43,15 +136,19 @@ class AppState extends ChangeNotifier {
     String phone,
     String email,
     String pass,
+    String confirmPass,
   ) async {
-    final r = await auth.signUp(
+    final result = await auth.signUp(
       name: name,
       phone: phone,
       email: email,
       password: pass,
+      confirmPassword: confirmPass,
     );
-    if (!r.ok) return r.error;
-    await _startSession(r.user!, false);
+
+    if (!result.ok) return result.error;
+
+    await _startSession(result.user!, false);
     return null;
   }
 
@@ -60,62 +157,111 @@ class AppState extends ChangeNotifier {
     return r.ok ? null : r.error;
   }
 
+
+Future<String?> confirmPasswordReset({
+    required String email,
+    required String token,
+    required String password,
+    required String passwordConfirmation,
+  }) async {
+    if (auth is! ApiAuthRepository) {
+      return 'Password reset is not available.';
+    }
+
+    final result = await (auth as ApiAuthRepository).confirmPasswordReset(
+      email: email,
+      token: token,
+      password: password,
+      passwordConfirmation: passwordConfirmation,
+    );
+
+    return result.ok ? null : result.error;
+  }
+
+
   Future<void> continueAsGuest() =>
       _startSession(const UserProfile(name: 'Guest User'), true);
 
   Future<void> _startSession(UserProfile u, bool guest) async {
     _p ??= await SharedPreferences.getInstance();
+
     user = u;
     isGuest = guest;
     tab = 0;
+
     await _p!.setString(
       'session',
       jsonEncode({'guest': guest, 'user': u.toJson()}),
     );
+
     _loadUserData();
     notifyListeners();
   }
 
   Future<void> signOut() async {
     await _p?.remove('session');
+
+    // Clear API token and cached API user on logout.
+    if (auth is ApiAuthRepository) {
+      await (auth as ApiAuthRepository).logout();
+    }
+
     user = null;
     isGuest = false;
+
     cart.clear();
     wishlist.clear();
     orders.clear();
+
+    addresses.clear();
+    selectedAddress = 0;
+
     tab = 0;
     couponApplied = false;
+
     notifyListeners();
   }
 
   void updateProfile({String? name, String? phone, String? email}) {
     user = user?.copyWith(name: name, phone: phone, email: email);
+
     if (user != null) {
       _p?.setString(
         'session',
         jsonEncode({'guest': isGuest, 'user': user!.toJson()}),
       );
     }
+
     notifyListeners();
   }
 
   // ───────── Tabs ─────────
+
   int tab = 0;
+
   void setTab(int i) {
     tab = i;
     notifyListeners();
   }
 
   // ───────── Cart ─────────
+
   final Map<String, CartLine> cart = {};
+
   bool couponApplied = false;
+
   static const freeDeliveryAbove = 499;
 
   int get cartCount => cart.values.fold(0, (s, e) => s + e.qty);
+
   int get subtotal => cart.values.fold(0, (s, e) => s + e.total);
+
   int get deliveryFee => cart.isEmpty || subtotal >= freeDeliveryAbove ? 0 : 40;
+
   int get couponDiscount => couponApplied ? (subtotal * 0.10).round() : 0;
+
   int get total => subtotal + deliveryFee - couponDiscount;
+
   int get remainingForFree =>
       subtotal >= freeDeliveryAbove ? 0 : freeDeliveryAbove - subtotal;
 
@@ -125,11 +271,13 @@ class AppState extends ChangeNotifier {
   void add(Product p, {String? weight, int qty = 1}) {
     final w = weight ?? p.defaultWeight;
     final k = '${p.id}_$w';
+
     if (cart.containsKey(k)) {
       cart[k]!.qty += qty;
     } else {
       cart[k] = CartLine(p, w, qty);
     }
+
     _changed();
   }
 
@@ -140,16 +288,23 @@ class AppState extends ChangeNotifier {
 
   void decrease(String key) {
     final l = cart[key];
+
     if (l == null) return;
+
     l.qty--;
+
     if (l.qty <= 0) cart.remove(key);
+
     if (cart.isEmpty) couponApplied = false;
+
     _changed();
   }
 
   void remove(String key) {
     cart.remove(key);
+
     if (cart.isEmpty) couponApplied = false;
+
     _changed();
   }
 
@@ -159,6 +314,7 @@ class AppState extends ChangeNotifier {
       _changed();
       return true;
     }
+
     return false;
   }
 
@@ -174,8 +330,11 @@ class AppState extends ChangeNotifier {
   }
 
   // ───────── Wishlist ─────────
+
   final Set<String> wishlist = {};
+
   bool isFav(Product p) => wishlist.contains(p.id);
+
   void toggleFav(Product p) {
     isFav(p) ? wishlist.remove(p.id) : wishlist.add(p.id);
     _changed();
@@ -185,8 +344,11 @@ class AppState extends ChangeNotifier {
       MockData.products.where((p) => wishlist.contains(p.id)).toList();
 
   // ───────── Address / slot / payment ─────────
+
   final List<Address> addresses = [];
+
   int selectedAddress = 0;
+
   Address? get address => addresses.isEmpty
       ? null
       : addresses[selectedAddress.clamp(0, addresses.length - 1)];
@@ -213,13 +375,17 @@ class AppState extends ChangeNotifier {
     'Tomorrow, 9 AM - 12 PM',
     'Tomorrow, 4 PM - 7 PM',
   ];
+
   static const payments = [
     'UPI (PhonePe, GPay, Paytm)',
     'Cards (Visa, Mastercard)',
     'Cash on Delivery',
   ];
+
   String slot = slots[1];
+
   int payment = 0;
+
   void setSlot(String s) {
     slot = s;
     notifyListeners();
@@ -231,11 +397,14 @@ class AppState extends ChangeNotifier {
   }
 
   // ───────── Orders ─────────
+
   final List<Order> orders = [];
 
   Order? placeOrder() {
     final a = address;
+
     if (cart.isEmpty || a == null) return null;
+
     final o = Order(
       id: '#ASM${12346 + orders.length}',
       date: _today(),
@@ -251,10 +420,14 @@ class AppState extends ChangeNotifier {
       payment: payments[payment],
       slot: slot,
     );
+
     orders.insert(0, o);
+
     cart.clear();
     couponApplied = false;
+
     _changed();
+
     return o;
   }
 
@@ -273,12 +446,17 @@ class AppState extends ChangeNotifier {
       'Nov',
       'Dec',
     ];
+
     final d = DateTime.now();
+
     return '${d.day} ${m[d.month - 1]} ${d.year}';
   }
 
   // ───────── Settings ─────────
-  bool pushNotif = true, offers = true;
+
+  bool pushNotif = true;
+  bool offers = true;
+
   void setPush(bool v) {
     pushNotif = v;
     _p?.setBool('push', v);
@@ -292,6 +470,7 @@ class AppState extends ChangeNotifier {
   }
 
   // ───────── Persistence ─────────
+
   void _changed() {
     notifyListeners();
     _save();
@@ -302,24 +481,34 @@ class AppState extends ChangeNotifier {
 
   List<CartLine> _linesFrom(List l) {
     final out = <CartLine>[];
+
     for (final e in l) {
       final p = MockData.byId(e['id']);
-      if (p != null) out.add(CartLine(p, e['w'], e['q']));
+
+      if (p != null) {
+        out.add(CartLine(p, e['w'], e['q']));
+      }
     }
+
     return out;
   }
 
   void _save() {
     final p = _p;
+
     if (p == null || !loggedIn) return;
+
     p.setString(_k('cart'), jsonEncode(_linesJson(cart.values)));
+
     p.setStringList(_k('wish'), wishlist.toList());
     p.setBool(_k('coupon'), couponApplied);
     p.setInt(_k('addr'), selectedAddress);
+
     p.setString(
       _k('addresses'),
       jsonEncode(addresses.map((a) => a.toJson()).toList()),
     );
+
     p.setString(
       _k('orders'),
       jsonEncode(
@@ -346,20 +535,27 @@ class AppState extends ChangeNotifier {
 
   void _loadUserData() {
     final p = _p!;
+
     cart.clear();
     wishlist.clear();
     orders.clear();
     addresses.clear();
+
     for (final l in _linesFrom(jsonDecode(p.getString(_k('cart')) ?? '[]'))) {
       cart[l.key] = l;
     }
+
     wishlist.addAll(p.getStringList(_k('wish')) ?? []);
+
     couponApplied = (p.getBool(_k('coupon')) ?? false) && cart.isNotEmpty;
+
     selectedAddress = p.getInt(_k('addr')) ?? 0;
+
     pushNotif = p.getBool('push') ?? true;
     offers = p.getBool('offers') ?? true;
 
     final addrRaw = p.getString(_k('addresses'));
+
     if (addrRaw != null) {
       addresses.addAll(
         (jsonDecode(addrRaw) as List).map(
@@ -369,6 +565,7 @@ class AppState extends ChangeNotifier {
     }
 
     final ordRaw = p.getString(_k('orders'));
+
     if (ordRaw != null) {
       for (final e in (jsonDecode(ordRaw) as List)) {
         orders.add(
@@ -388,11 +585,13 @@ class AppState extends ChangeNotifier {
         );
       }
     } else if (user?.email == 'demo@spicemart.com') {
-      // Sample history for first launch of a signed-in account (remove in production).
+      // Sample history for first launch of a demo account.
       const pr = MockData.products;
+
       Order sample(String id, String date, String status, List<CartLine> l) {
         final sub = l.fold<int>(0, (s, e) => s + e.total);
         final fee = sub >= freeDeliveryAbove ? 0 : 40;
+
         return Order(
           id: id,
           date: date,
@@ -420,6 +619,7 @@ class AppState extends ChangeNotifier {
         ]),
       ]);
     }
+
     if (addrRaw == null && user?.email == 'demo@spicemart.com') {
       addresses.addAll([
         Address(
@@ -429,6 +629,9 @@ class AppState extends ChangeNotifier {
         ),
       ]);
     }
-    if (selectedAddress >= addresses.length) selectedAddress = 0;
+
+    if (selectedAddress >= addresses.length) {
+      selectedAddress = 0;
+    }
   }
 }

@@ -149,7 +149,8 @@ class MockData {
       reviews: 1200,
       image: 'assets/images/turmeric.png',
       tint: Color(0xFFFFF3C4),
-      description: 'Bright, aromatic haldi made from sun-dried turmeric fingers with high curcumin content. Perfect for curries, milk and everyday cooking.',
+      description:
+          'Bright, aromatic haldi made from sun-dried turmeric fingers with high curcumin content. Perfect for curries, milk and everyday cooking.',
     ),
     Product(
       id: 'p2',
@@ -161,7 +162,8 @@ class MockData {
       reviews: 980,
       image: 'assets/images/chilli.png',
       tint: Color(0xFFFFD9D6),
-      description: 'Vibrant, medium-hot red chilli powder ground from hand-picked chillies for deep colour and a clean, fiery flavour.',
+      description:
+          'Vibrant, medium-hot red chilli powder ground from hand-picked chillies for deep colour and a clean, fiery flavour.',
     ),
     Product(
       id: 'p3',
@@ -173,7 +175,8 @@ class MockData {
       reviews: 640,
       image: 'assets/images/coriander.png',
       tint: Color(0xFFDCEFD8),
-      description: 'Freshly ground dhaniya with a citrusy aroma. A kitchen staple for gravies, dals and marinades.',
+      description:
+          'Freshly ground dhaniya with a citrusy aroma. A kitchen staple for gravies, dals and marinades.',
     ),
     Product(
       id: 'p4',
@@ -186,7 +189,8 @@ class MockData {
       image: 'assets/images/garam.png',
       tint: Color(0xFFEFDCC8),
       weights: ['100g', '200g', '500g'],
-      description: 'A warm blend of cinnamon, cardamom, cloves, cumin and black pepper. Finish your dishes with authentic aroma.',
+      description:
+          'A warm blend of cinnamon, cardamom, cloves, cumin and black pepper. Finish your dishes with authentic aroma.',
     ),
     Product(
       id: 'p5',
@@ -200,7 +204,8 @@ class MockData {
       image: 'assets/images/chicken_masala.png',
       tint: Color(0xFFFFD9D6),
       weights: ['100g', '200g', '500g'],
-      description: 'Specially balanced masala to create restaurant-style chicken curry at home with rich colour and taste.',
+      description:
+          'Specially balanced masala to create restaurant-style chicken curry at home with rich colour and taste.',
     ),
     Product(
       id: 'p6',
@@ -213,7 +218,8 @@ class MockData {
       reviews: 3100,
       image: 'assets/images/atta.png',
       tint: Color(0xFFFFF3C4),
-      description: '100% whole wheat atta, stone-ground for soft, fluffy rotis that stay fresh for longer.',
+      description:
+          '100% whole wheat atta, stone-ground for soft, fluffy rotis that stay fresh for longer.',
     ),
     Product(
       id: 'p7',
@@ -226,7 +232,8 @@ class MockData {
       reviews: 5400,
       image: 'assets/images/butter.png',
       tint: Color(0xFFFFF9C4),
-      description: 'Creamy, pasteurised table butter made from fresh cream. Keep refrigerated.',
+      description:
+          'Creamy, pasteurised table butter made from fresh cream. Keep refrigerated.',
     ),
     Product(
       id: 'p8',
@@ -253,7 +260,8 @@ class MockData {
       reviews: 2100,
       image: 'assets/images/oil.png',
       tint: Color(0xFFFFF59D),
-      description: 'Light, refined sunflower oil, rich in Vitamin E. Ideal for frying and daily cooking.',
+      description:
+          'Light, refined sunflower oil, rich in Vitamin E. Ideal for frying and daily cooking.',
     ),
   ];
 

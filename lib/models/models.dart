@@ -47,7 +47,8 @@ class Product {
     required this.image,
     required this.tint,
     this.brand = 'SpiceMart',
-    this.description = 'Carefully sourced, hygienically packed and delivered fresh. No added colours or preservatives. Store in a cool, dry place.',
+    this.description =
+        'Carefully sourced, hygienically packed and delivered fresh. No added colours or preservatives. Store in a cool, dry place.',
     this.weights = const [],
   });
 
